@@ -12,3 +12,4 @@ next-env.d.ts
 .storage
 apps/e2e/test-results
 apps/e2e/playwright-report
+dump.rdb
