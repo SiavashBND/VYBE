@@ -1,5 +1,4 @@
-# VYBE: Data Model (placeholder)
+# VYBE: Data Model
 
-> The data model has not been added to the repo yet. The Prisma schema
-> (`apps/api/prisma/schema.prisma`) currently has no models. Replace this file with the real
-> data model before starting any module that needs tables.
+The canonical model is in [`BUILD_SPEC.md`](./BUILD_SPEC.md) Part 4 and is implemented in
+`apps/api/prisma/schema.prisma`. Additions beyond Part 4 are recorded in `DECISIONS.md`.

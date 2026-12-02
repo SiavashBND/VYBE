@@ -1,4 +1,3 @@
-# VYBE: Product Requirements (placeholder)
+# VYBE: Product Requirements
 
-> The full PRD has not been added to the repo yet. Until it is, the product summary in
-> `CLAUDE.md` is the source of truth. Replace this file with the real PRD.
+The product spec lives in [`BUILD_SPEC.md`](./BUILD_SPEC.md) (Parts 1, 2, 6 and 7).

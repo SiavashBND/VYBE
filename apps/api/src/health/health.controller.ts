@@ -1,6 +1,7 @@
 import { Controller, Get, HttpStatus, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import type { Response } from 'express';
 import { HealthResponse, HealthStatus } from '@vybe/shared';
+import { Public } from '../common/auth/decorators';
 import { PrismaService } from '../infra/prisma.service';
 import { RedisService } from '../infra/redis.service';
 
@@ -15,6 +16,7 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
   ]);
 }
 
+@Public()
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {
   constructor(

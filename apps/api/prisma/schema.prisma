@@ -1,11 +1,507 @@
-// VYBE database schema. Changes only via `prisma migrate`; never edit an applied migration.
-// Migrations are expand -> contract (see CLAUDE.md).
+// VYBE database schema. Source: docs/BUILD_SPEC.md Part 4 (+ additions in docs/DECISIONS.md).
+// Changes only via `prisma migrate`; never edit an applied migration. Expand -> contract.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
+}
+
+enum Role {
+  USER
+  BUSINESS_OWNER
+  ADMIN
+}
+
+enum BusinessStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING
+  PUBLISHED
+  CANCELLED
+}
+
+enum SavedTarget {
+  BUSINESS
+  EVENT
+  SERVICE
+}
+
+enum PlannerStatus {
+  PLANNED
+  DONE
+  SKIPPED
+}
+
+enum SubscriberType {
+  USER
+  BUSINESS
+}
+
+enum PlanTier {
+  FREE
+  PLUS
+  VIP
+}
+
+enum SubStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum Companion {
+  SOLO
+  FRIENDS
+  DATE
+  GROUP
+  FAMILY
+}
+
+enum PriceLevel {
+  LOW
+  MID
+  HIGH
+}
+
+enum AnalyticsType {
+  VIEW_BUSINESS
+  VIEW_EVENT
+  CLICK_CONTACT
+  CLICK_BOOKING
+  SAVE
+  CHECKIN
+  SHARE_CARD
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                String             @id @default(cuid())
+  phone             String             @unique
+  name              String?
+  username          String?            @unique
+  avatarUrl         String?
+  bio               String?
+  role              Role               @default(USER)
+  cityId            String?
+  city              City?              @relation(fields: [cityId], references: [id])
+  visibility        Visibility         @default(PUBLIC)
+  interests         UserInterest[]
+  savedItems        SavedItem[]
+  plannerItems      PlannerEntry[]
+  passport          PassportEntry[]
+  stamps            UserStamp[]
+  businesses        Business[]         @relation("Owner")
+  refreshTokens     RefreshToken[]
+  pushSubscriptions PushSubscription[]
+  notifications     Notification[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  deletedAt         DateTime?
+}
+
+model City {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  name       String
+  enabled    Boolean    @default(false)
+  lat        Float
+  lng        Float
+  areas      Area[]
+  users      User[]
+  businesses Business[]
+  events     Event[]
+}
+
+model Area {
+  id         String     @id @default(cuid())
+  cityId     String
+  city       City       @relation(fields: [cityId], references: [id])
+  name       String
+  slug       String
+  businesses Business[]
+  events     Event[]
+
+  @@unique([cityId, slug])
+}
+
+model Category {
+  id         String          @id @default(cuid())
+  slug       String          @unique
+  name       String
+  icon       String?
+  order      Int             @default(0)
+  enabled    Boolean         @default(false)
+  parentId   String?
+  parent     Category?       @relation("CatTree", fields: [parentId], references: [id])
+  children   Category[]      @relation("CatTree")
+  businesses Business[]
+  events     Event[]
+  passport   PassportEntry[]
+}
+
+model Interest {
+  id    String         @id @default(cuid())
+  slug  String         @unique
+  name  String
+  users UserInterest[]
+}
+
+model UserInterest {
+  userId     String
+  interestId String
+  user       User     @relation(fields: [userId], references: [id])
+  interest   Interest @relation(fields: [interestId], references: [id])
+
+  @@id([userId, interestId])
+}
+
+model Business {
+  id                String          @id @default(cuid())
+  slug              String          @unique
+  ownerId           String
+  owner             User            @relation("Owner", fields: [ownerId], references: [id])
+  name              String
+  description       String?
+  categoryId        String
+  category          Category        @relation(fields: [categoryId], references: [id])
+  cityId            String
+  city              City            @relation(fields: [cityId], references: [id])
+  areaId            String?
+  area              Area?           @relation(fields: [areaId], references: [id])
+  address           String?
+  lat               Float?
+  lng               Float?
+  phone             String?
+  instagram         String?
+  website           String?
+  bookingUrl        String?
+  priceLevel        PriceLevel?
+  coverUrl          String?
+  coverBlurhash     String?
+  gallery           Media[]
+  openingHours      Json?
+  tags              String[]
+  status            BusinessStatus  @default(PENDING)
+  qrToken           String          @unique @default(cuid())
+  services          Service[]
+  events            Event[]
+  checkIns          CheckIn[]
+  passport          PassportEntry[]
+  campaigns         Campaign[]
+  isFoundingPartner Boolean         @default(false)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  deletedAt         DateTime?
+
+  @@index([cityId, categoryId, status])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Business_name_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "Business_description_trgm_idx")
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  title       String
+  description String?
+  priceFrom   Int?
+  priceTo     Int?
+  durationMin Int?
+  bookingUrl  String?
+  active      Boolean  @default(true)
+}
+
+model Event {
+  id          String          @id @default(cuid())
+  businessId  String?
+  business    Business?       @relation(fields: [businessId], references: [id])
+  title       String
+  description String?
+  categoryId  String
+  category    Category        @relation(fields: [categoryId], references: [id])
+  cityId      String
+  city        City            @relation(fields: [cityId], references: [id])
+  areaId      String?
+  area        Area?           @relation(fields: [areaId], references: [id])
+  venueName   String?
+  lat         Float?
+  lng         Float?
+  startsAt    DateTime
+  endsAt      DateTime?
+  priceFrom   Int?
+  capacity    Int?
+  ticketUrl   String?
+  coverUrl    String?
+  tags        String[]
+  status      EventStatus     @default(PENDING)
+  passport    PassportEntry[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([cityId, startsAt, status])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Event_title_trgm_idx")
+}
+
+model Media {
+  id         String    @id @default(cuid())
+  key        String
+  url        String
+  width      Int?
+  height     Int?
+  blurhash   String?
+  variants   Json?
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id])
+  uploadedBy String
+  createdAt  DateTime  @default(now())
+}
+
+model SavedItem {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id])
+  targetType SavedTarget
+  targetId   String
+  createdAt  DateTime    @default(now())
+
+  @@unique([userId, targetType, targetId])
+}
+
+model PlannerEntry {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id])
+  title      String
+  targetType SavedTarget?
+  targetId   String?
+  startsAt   DateTime
+  endsAt     DateTime?
+  remindAt   DateTime?
+  note       String?
+  status     PlannerStatus @default(PLANNED)
+  createdAt  DateTime      @default(now())
+
+  @@index([userId, startsAt])
+}
+
+model CheckIn {
+  id         String         @id @default(cuid())
+  userId     String
+  businessId String
+  business   Business       @relation(fields: [businessId], references: [id])
+  passport   PassportEntry?
+  createdAt  DateTime       @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model PassportEntry {
+  id         String     @id @default(cuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id])
+  businessId String?
+  business   Business?  @relation(fields: [businessId], references: [id])
+  eventId    String?
+  event      Event?     @relation(fields: [eventId], references: [id])
+  categoryId String
+  category   Category   @relation(fields: [categoryId], references: [id])
+  title      String
+  note       String?
+  photoUrl   String?
+  rating     Int?
+  checkInId  String?    @unique
+  checkIn    CheckIn?   @relation(fields: [checkInId], references: [id])
+  verified   Boolean    @default(false)
+  visibility Visibility @default(PUBLIC)
+  happenedAt DateTime
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, happenedAt])
+}
+
+model Stamp {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  name        String
+  description String
+  iconUrl     String
+  rule        Json
+  users       UserStamp[]
+}
+
+model UserStamp {
+  userId   String
+  stampId  String
+  user     User     @relation(fields: [userId], references: [id])
+  stamp    Stamp    @relation(fields: [stampId], references: [id])
+  earnedAt DateTime @default(now())
+
+  @@id([userId, stampId])
+}
+
+model Plan {
+  id             String            @id @default(cuid())
+  subscriberType SubscriberType
+  tier           PlanTier
+  name           String
+  priceMonthly   Int?
+  priceYearly    Int?
+  active         Boolean           @default(true)
+  entitlements   PlanEntitlement[]
+  subscriptions  Subscription[]
+
+  @@unique([subscriberType, tier])
+}
+
+model PlanEntitlement {
+  id     String @id @default(cuid())
+  planId String
+  plan   Plan   @relation(fields: [planId], references: [id])
+  key    String
+  value  Json
+
+  @@unique([planId, key])
+}
+
+model Subscription {
+  id             String         @id @default(cuid())
+  subscriberType SubscriberType
+  subscriberId   String
+  planId         String
+  plan           Plan           @relation(fields: [planId], references: [id])
+  status         SubStatus      @default(ACTIVE)
+  startsAt       DateTime
+  endsAt         DateTime?
+  source         String
+  createdAt      DateTime       @default(now())
+
+  @@index([subscriberType, subscriberId, status])
+}
+
+model Campaign {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  placement  String
+  cityId     String
+  categoryId String?
+  startsAt   DateTime
+  endsAt     DateTime
+  active     Boolean  @default(true)
+}
+
+model HomeSection {
+  id     String  @id @default(cuid())
+  cityId String
+  title  String
+  type   String
+  items  Json
+  order  Int
+  active Boolean @default(true)
+}
+
+model AnalyticsEvent {
+  id         String        @id @default(cuid())
+  type       AnalyticsType
+  userId     String?
+  anonId     String?
+  businessId String?
+  eventId    String?
+  meta       Json?
+  createdAt  DateTime      @default(now())
+
+  @@index([businessId, type, createdAt])
+}
+
+model FeatureFlag {
+  key         String   @id
+  description String?
+  enabled     Boolean  @default(false)
+  rollout     Int      @default(0)
+  cities      String[]
+  tiers       String[]
+  updatedAt   DateTime @updatedAt
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  targetType String
+  targetId   String
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+}
+
+model OtpCode {
+  id        String    @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique
+  family    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([family])
+}
+
+// --- Additions beyond Part 4 (see DECISIONS.md D-008) ---
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  title     String
+  body      String
+  url       String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }

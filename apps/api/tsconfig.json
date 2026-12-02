@@ -4,11 +4,11 @@
     "module": "commonjs",
     "moduleResolution": "node",
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": ".",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "isolatedModules": false,
     "types": ["node", "jest"]
   },
-  "include": ["src"]
+  "include": ["src", "test", "prisma/seed"]
 }

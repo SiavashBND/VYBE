@@ -17,9 +17,21 @@ export class RedisService implements OnModuleDestroy {
     this.client.on('error', (err: Error) => this.logger.warn({ err }, 'Redis connection error'));
   }
 
-  async ping(): Promise<boolean> {
+  async ensureConnected(): Promise<void> {
     if (this.client.status === 'wait') await this.client.connect();
+  }
+
+  async ping(): Promise<boolean> {
+    await this.ensureConnected();
     return (await this.client.ping()) === 'PONG';
+  }
+
+  /** Fixed-window counter. Returns the count after increment. */
+  async hit(key: string, windowSec: number): Promise<number> {
+    await this.ensureConnected();
+    const n = await this.client.incr(key);
+    if (n === 1) await this.client.expire(key, windowSec);
+    return n;
   }
 
   async onModuleDestroy(): Promise<void> {
