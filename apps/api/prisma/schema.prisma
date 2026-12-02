@@ -1,0 +1,11 @@
+// VYBE database schema. Changes only via `prisma migrate`; never edit an applied migration.
+// Migrations are expand -> contract (see CLAUDE.md).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}

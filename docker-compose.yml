@@ -1,0 +1,23 @@
+# Local development services only. Image tags are pinned, never `latest`.
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: vybe
+      POSTGRES_PASSWORD: vybe
+      POSTGRES_DB: vybe
+    ports: ['5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U vybe']
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7.4-alpine
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:

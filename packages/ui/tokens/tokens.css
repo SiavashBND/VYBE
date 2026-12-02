@@ -1,0 +1,53 @@
+/*
+ * VYBE design tokens. The single source of truth for colors, radii and fonts.
+ * Dark is the default; light is opt-in via data-theme="light".
+ * Colors are stored as space-separated RGB channels so Tailwind can apply opacity.
+ */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 14 18 32; /* #0E1220 */
+  --surface: 23 29 48; /* #171D30 */
+  --surface-raised: 32 40 64; /* #202840 */
+  --border: 48 58 88; /* #303A58 */
+  --text: 244 246 251; /* #F4F6FB */
+  --text-muted: 168 176 199; /* #A8B0C7 */
+  --accent-from: 255 90 95; /* #FF5A5F */
+  --accent-to: 255 181 71; /* #FFB547 */
+  --on-accent: 14 18 32; /* #0E1220 */
+  --success: 62 224 164; /* #3EE0A4 mint */
+  --shadow-soft: none;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: 248 247 244; /* #F8F7F4 */
+  --surface: 255 255 255; /* #FFFFFF */
+  --surface-raised: 255 255 255;
+  --border: 226 228 236; /* #E2E4EC */
+  --text: 14 18 32; /* #0E1220 */
+  --text-muted: 84 92 116; /* #545C74 */
+  --accent-from: 232 62 68; /* #E83E44: darker coral for AA on light */
+  --accent-to: 245 150 30; /* #F5961E */
+  --on-accent: 14 18 32; /* navy: white fails AA on coral */
+  --success: 11 122 85; /* #0B7A55 */
+  --shadow-soft: 0 4px 20px rgb(14 18 32 / 0.08);
+}
+
+:root {
+  --accent-gradient: linear-gradient(135deg, rgb(var(--accent-from)), rgb(var(--accent-to)));
+  --radius-card: 16px;
+  --radius-button: 12px;
+  --font-sans: 'Vazirmatn Variable', 'Vazirmatn', system-ui, sans-serif;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+  }
+}
