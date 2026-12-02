@@ -1,0 +1,51 @@
+# Long-lived infra shared by both colors. Routers point at the active color through
+# /opt/vybe/traefik/active.yml (file provider), which deploy.sh rewrites atomically.
+name: vybe-infra
+services:
+  traefik:
+    image: traefik:v3.3.4
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.file.filename=/etc/traefik/active.yml
+      - --providers.file.watch=true
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.tlschallenge=true
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --metrics.prometheus=true
+    ports: ['443:443']
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /opt/vybe/traefik:/etc/traefik
+      - letsencrypt:/letsencrypt
+    networks: [vybe]
+    restart: unless-stopped
+  postgres:
+    image: postgres:16.6-alpine
+    env_file: /opt/vybe/postgres.env
+    command:
+      [
+        'postgres',
+        '-c',
+        'wal_level=replica',
+        '-c',
+        'archive_mode=on',
+        '-c',
+        'archive_command=test ! -f /wal/%f && cp %p /wal/%f',
+      ]
+    volumes: [pgdata:/var/lib/postgresql/data, /opt/vybe/wal:/wal]
+    networks: [vybe]
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: [redisdata:/data]
+    networks: [vybe]
+    restart: unless-stopped
+networks:
+  vybe:
+    name: vybe
+volumes:
+  pgdata:
+  redisdata:
+  letsencrypt:

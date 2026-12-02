@@ -27,12 +27,13 @@ import { UsersService } from '../users/users.service';
 
 export const MAX_OTP_ATTEMPTS = 5;
 /** Per-phone limits from the spec + looser per-IP limits against enumeration. */
-const LIMITS = [
-  { scope: 'phone', window: 60, max: 1 },
-  { scope: 'phone', window: 3600, max: 5 },
-  { scope: 'ip', window: 60, max: 5 },
-  { scope: 'ip', window: 3600, max: 20 },
-] as const;
+const limits = (c: AppConfig) =>
+  [
+    { scope: 'phone', window: 60, max: c.OTP_PHONE_PER_MIN },
+    { scope: 'phone', window: 3600, max: c.OTP_PHONE_PER_HOUR },
+    { scope: 'ip', window: 60, max: Math.max(5, c.OTP_PHONE_PER_MIN) },
+    { scope: 'ip', window: 3600, max: Math.max(20, c.OTP_PHONE_PER_HOUR) },
+  ] as const;
 
 export interface IssuedTokens {
   accessToken: string;
@@ -82,7 +83,7 @@ export class IdentityService {
     ip: string,
   ): Promise<{ expiresIn: number; retryAfter: number }> {
     const phone = this.normalize(rawPhone);
-    for (const l of LIMITS) {
+    for (const l of limits(this.config)) {
       const id = l.scope === 'phone' ? phone : ip;
       const n = await this.redis.hit(`otp:rl:${l.scope}:${l.window}:${id}`, l.window);
       if (n > l.max) throw tooMany(l.window);

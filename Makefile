@@ -31,4 +31,4 @@ test:
 	pnpm lint && pnpm typecheck && pnpm test
 
 e2e:
-	pnpm --filter e2e test
+	pnpm --filter e2e e2e

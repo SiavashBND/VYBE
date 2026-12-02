@@ -1,0 +1,25 @@
+# Production / staging stack for one color (blue|green). Run via infra/deploy/deploy.sh.
+# Shared infra (Traefik, Postgres, Redis) lives in docker-compose.infra.yml.
+name: vybe-${COLOR}
+services:
+  api:
+    image: ghcr.io/${OWNER}/vybe-api:${TAG}
+    env_file: /opt/vybe/api.env
+    environment: { APP_VERSION: '${TAG}' }
+    networks: [vybe]
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.api-${COLOR}.loadbalancer.server.port=4000
+      - traefik.http.services.api-${COLOR}.loadbalancer.healthcheck.path=/health/ready
+  web:
+    image: ghcr.io/${OWNER}/vybe-web:${TAG}
+    networks: [vybe]
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.web-${COLOR}.loadbalancer.server.port=3000
+      - traefik.http.services.web-${COLOR}.loadbalancer.healthcheck.path=/health/ready
+networks:
+  vybe:
+    external: true

@@ -519,8 +519,8 @@ function Qr({ biz }: { biz: Biz }) {
         </p>
       )}
       <div className="mx-auto w-64 overflow-hidden rounded-card">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         {png ? (
+          // eslint-disable-next-line @next/next/no-img-element -- blob: URL, not optimizable
           <img src={png} alt="پوستر QR" className="w-full" />
         ) : (
           <Skeleton className="aspect-[1240/1748]" />

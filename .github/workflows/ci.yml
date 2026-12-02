@@ -9,18 +9,32 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DATABASE_URL: postgresql://vybe:vybe@localhost:5432/vybe
+  TEST_DATABASE_URL: postgresql://vybe:vybe@localhost:5432/vybe_test
+  REDIS_URL: redis://localhost:6379
+  TEST_REDIS_URL: redis://localhost:6379/1
+
 jobs:
   checks:
-    name: Lint, typecheck, unit tests, build
+    name: Lint, typecheck, unit + integration tests, build
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env: { POSTGRES_USER: vybe, POSTGRES_PASSWORD: vybe, POSTGRES_DB: vybe }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U vybe" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+        with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - run: psql postgresql://vybe:vybe@localhost:5432/vybe -c 'CREATE DATABASE vybe_test'
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -28,9 +42,77 @@ jobs:
       - run: pnpm build
 
   e2e:
-    name: E2E core loop
+    name: E2E core loop (ephemeral stack)
     runs-on: ubuntu-24.04
     needs: checks
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env: { POSTGRES_USER: vybe, POSTGRES_PASSWORD: vybe, POSTGRES_DB: vybe }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U vybe" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+    env:
+      # Test stack only: OTP limits loosened so tests can log in repeatedly (refused in production).
+      OTP_PHONE_PER_MIN: '100'
+      OTP_PHONE_PER_HOUR: '1000'
     steps:
-      # Placeholder until the core loop (discover -> save -> check-in) exists. See docs/TASKS.md.
-      - run: echo "No E2E core-loop test yet; added with the first user-facing feature."
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter api prisma migrate deploy && pnpm --filter api seed:demo
+      - name: Start API + web
+        run: |
+          (cd apps/api && node dist/main.js > ../../api.log 2>&1 &)
+          (cd apps/web && npx next start -p 3000 > ../../web.log 2>&1 &)
+          npx wait-on -t 60000 http://localhost:4000/health/ready http://localhost:3000/health/live
+      - run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter e2e e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/e2e/playwright-report
+            api.log
+            web.log
+
+  images:
+    name: Docker images (version + SHA)
+    runs-on: ubuntu-24.04
+    needs: [checks, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions: { contents: read, packages: write }
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=$(node -p "require('./package.json').version || '0.1.0'")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          {
+            registry: ghcr.io,
+            username: '${{ github.actor }}',
+            password: '${{ secrets.GITHUB_TOKEN }}',
+          }
+      - name: Build and push
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          for app in api web; do
+            docker build -f infra/docker/$app.Dockerfile \
+              --build-arg APP_VERSION=${{ steps.tag.outputs.tag }} --build-arg GIT_SHA=${GITHUB_SHA::7} \
+              -t ghcr.io/$OWNER/vybe-$app:${{ steps.tag.outputs.tag }} .
+            docker push ghcr.io/$OWNER/vybe-$app:${{ steps.tag.outputs.tag }}
+          done
+
+  deploy-staging:
+    needs: images
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: staging, tag: '${{ needs.images.outputs.tag }}' }
+    secrets: inherit

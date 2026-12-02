@@ -29,6 +29,9 @@ const envSchema = z
     REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
     OTP_SECRET: z.string().min(16).default('dev-only-otp-secret-change-me'),
     OTP_TTL_SEC: z.coerce.number().int().positive().default(120),
+    /** Spec: 1/min and 5/hour per phone. Loosen only for automated test stacks. */
+    OTP_PHONE_PER_MIN: z.coerce.number().int().positive().default(1),
+    OTP_PHONE_PER_HOUR: z.coerce.number().int().positive().default(5),
     COOKIE_SECURE: bool,
 
     // Rate limit (global, per IP)

@@ -1,0 +1,33 @@
+name: Deploy
+
+# Staging deploys automatically after main builds; production is a manual promote of a tested tag.
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      environment: { type: choice, options: [staging, production], required: true }
+      tag:
+        {
+          description: 'Image tag (version-sha) already tested on staging',
+          type: string,
+          required: true,
+        }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    concurrency: deploy-${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blue-green deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 600 /dev/null ~/.ssh_key && echo "$SSH_KEY" > ~/.ssh_key
+          scp -i ~/.ssh_key -o StrictHostKeyChecking=accept-new -r infra/compose infra/deploy deploy@$SSH_HOST:/opt/vybe/
+          ssh -i ~/.ssh_key deploy@$SSH_HOST "cd /opt/vybe && ./deploy/deploy.sh ${{ inputs.tag }}"

@@ -5,6 +5,7 @@ import { LatLng, parseNear } from '../../common/geo';
 import { decodeCursor, page } from '../../common/pagination';
 import { addDays, minutesOpenFrom, OpeningHours, tehranClock } from '../../common/time';
 import { PrismaService } from '../../infra/prisma.service';
+import { RedisService } from '../../infra/redis.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { BusinessesService } from '../businesses/businesses.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
@@ -39,7 +40,22 @@ export class DiscoveryService {
     private readonly cards: CardsService,
     private readonly checkins: CheckInService,
     private readonly analytics: AnalyticsService,
+    private readonly redis: RedisService,
   ) {}
+
+  /** Short-lived cache for anonymous home payloads (p95 target < 200ms). */
+  private async cached<T>(key: string, ttlSec: number, fn: () => Promise<T>): Promise<T> {
+    try {
+      await this.redis.ensureConnected();
+      const hit = await this.redis.client.get(key);
+      if (hit) return JSON.parse(hit) as T;
+    } catch {
+      return fn();
+    }
+    const v = await fn();
+    await this.redis.client.set(key, JSON.stringify(v), 'EX', ttlSec).catch(() => undefined);
+    return v;
+  }
 
   private async resolveItems(items: SectionItem[], near?: LatLng): Promise<DiscoveryCard[]> {
     const bIds = items.filter((i) => i.targetType === 'BUSINESS').map((i) => i.targetId);
@@ -59,6 +75,13 @@ export class DiscoveryService {
 
   /** Home: admin-curated sections (5–7 picks each) + labelled featured + this week. */
   async home(citySlug: string, nearRaw?: string) {
+    // Location-specific homes are not cached (near_me changes per user).
+    if (!parseNear(nearRaw))
+      return this.cached(`cache:home:${citySlug}`, 30, () => this.buildHome(citySlug));
+    return this.buildHome(citySlug, nearRaw);
+  }
+
+  private async buildHome(citySlug: string, nearRaw?: string) {
     const city = await this.cities.bySlug(citySlug);
     const near = parseNear(nearRaw);
     const now = new Date();

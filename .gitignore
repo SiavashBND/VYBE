@@ -10,3 +10,5 @@ next-env.d.ts
 !.env.example
 .DS_Store
 .storage
+apps/e2e/test-results
+apps/e2e/playwright-report
